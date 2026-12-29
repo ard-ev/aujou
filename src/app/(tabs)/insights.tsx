@@ -241,7 +241,7 @@ function MoodChart({ points, width }: { points: Point[]; width: number }) {
         {d ? <Path d={d} stroke="url(#moodLine)" strokeWidth={3} fill="none" strokeLinecap="round" /> : null}
         {points.length <= 31 && valid.map((c, i) => <Circle key={i} cx={c.x} cy={c.y} r={3.5} fill={colors.text} />)}
       </Svg>
-      {showLabels && <Labels points={points} width={width} />}
+      {showLabels && <Labels points={points} width={width} center={(i) => pad + i * step} />}
     </View>
   );
 }
@@ -268,16 +268,19 @@ function MinutesChart({ points, width }: { points: Point[]; width: number }) {
           );
         })}
       </Svg>
-      {points.length <= 12 && <Labels points={points} width={width} />}
+      {points.length <= 12 && (
+        <Labels points={points} width={width} center={(i) => i * (barW + gap) + barW / 2} />
+      )}
     </View>
   );
 }
 
-function Labels({ points, width }: { points: Point[]; width: number }) {
+/** One label under each point or bar, centred on its x position. */
+function Labels({ points, width, center }: { points: Point[]; width: number; center: (i: number) => number }) {
   return (
     <View style={[styles.labels, { width }]}>
       {points.map((p, i) => (
-        <T key={i} v="small" style={{ fontSize: 11, color: colors.textMuted }}>
+        <T key={i} v="small" style={[styles.label, { left: center(i) - LABEL_W / 2 }]}>
           {p.label}
         </T>
       ))}
@@ -285,6 +288,9 @@ function Labels({ points, width }: { points: Point[]; width: number }) {
   );
 }
 
+const LABEL_W = 24;
+
 const styles = StyleSheet.create({
-  labels: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 },
+  labels: { height: 16, marginTop: 6 },
+  label: { position: 'absolute', width: LABEL_W, textAlign: 'center', fontSize: 11, color: colors.textMuted },
 });

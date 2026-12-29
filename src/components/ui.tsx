@@ -61,9 +61,12 @@ export function T({ v = 'body', style, ...rest }: TextProps & { v?: Variant }) {
         : null;
   // a larger fontSize on top of a variant's line height (body: 21) would clip the glyphs' tops on iOS
   const flat: TextStyle = StyleSheet.flatten([variants[v], shrink, style]) ?? {};
+  // the serif needs more room: its umlauts and accents on capitals (Ö, É) sit higher than the letters
+  const serif = flat.fontFamily === fonts.display || flat.fontFamily === fonts.displayItalic;
+  const minimum = serif ? 1.3 : 1.1;
   const fix =
-    flat.fontSize && typeof flat.lineHeight === 'number' && flat.lineHeight < flat.fontSize * 1.1
-      ? { lineHeight: Math.round(flat.fontSize * 1.22) }
+    flat.fontSize && typeof flat.lineHeight === 'number' && flat.lineHeight < flat.fontSize * minimum
+      ? { lineHeight: Math.ceil(flat.fontSize * (serif ? 1.3 : 1.22)) }
       : null;
   return <Text {...rest} style={[variants[v], shrink, style, fix]} />;
 }
@@ -141,7 +144,7 @@ export function Screen({
               <View key={generation}>{body}</View>
             </PullRefreshScroll>
             {/* content scrolls softly out of view under the clock and behind the tab bar instead of being cut */}
-            <EdgeFade side="top" size={top + 28} strength={1} />
+            <EdgeFade side="top" size={top + 18} strength={1} />
             <EdgeFade
               side="bottom"
               size={layout.rail ? Math.max(insets.bottom, 12) + 24 : tabClearance + 12}

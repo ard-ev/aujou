@@ -89,7 +89,13 @@ async function open(): Promise<SQLite.SQLiteDatabase> {
 }
 
 export function getDb(): Promise<SQLite.SQLiteDatabase> {
-  if (!dbPromise) dbPromise = open();
+  if (!dbPromise) {
+    dbPromise = open();
+    // a failed open must not stick: the next call tries again
+    dbPromise.catch(() => {
+      dbPromise = null;
+    });
+  }
   return dbPromise;
 }
 

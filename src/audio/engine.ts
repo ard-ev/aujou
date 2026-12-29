@@ -83,6 +83,7 @@ export class AudioEngine {
     const ctx = new AudioContext();
     this.ctx = ctx;
     if (ctx.state === 'suspended') await ctx.resume().catch(() => undefined);
+    if (this.ctx !== ctx) return; // stopped or replaced by another start meanwhile
     this.carrier = opts.carrier;
     this.beat = opts.beat;
     this.mode = opts.mode;
@@ -186,17 +187,19 @@ export class AudioEngine {
   async stop(fadeSec = FADE_SEC) {
     const ctx = this.ctx;
     if (!ctx) return;
+    // a new session can start during the fade-out: from here on only touch the nodes of this one
+    const { master, bgNodes } = this;
     this.ctx = null;
-    if (fadeSec > 0 && ctx.state === 'running') {
-      const now = ctx.currentTime;
-      this.master.gain.cancelScheduledValues(now);
-      this.master.gain.setValueAtTime(this.master.gain.value, now);
-      this.master.gain.linearRampToValueAtTime(0, now + fadeSec);
-      await new Promise((r) => setTimeout(r, fadeSec * 1000 + 100));
-    }
-    this.bgNodes?.stop();
     this.bgNodes = null;
     this.solfOscs = [];
+    if (fadeSec > 0 && ctx.state === 'running') {
+      const now = ctx.currentTime;
+      master.gain.cancelScheduledValues(now);
+      master.gain.setValueAtTime(master.gain.value, now);
+      master.gain.linearRampToValueAtTime(0, now + fadeSec);
+      await new Promise((r) => setTimeout(r, fadeSec * 1000 + 100));
+    }
+    bgNodes?.stop();
     try {
       await ctx.close();
     } catch {

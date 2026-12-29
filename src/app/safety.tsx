@@ -38,7 +38,8 @@ export default function Safety() {
         tone="gradient"
         label={t('safety.ok')}
         onPress={async () => {
-          await update({ safetyAccepted: true });
+          // continue even if saving fails: the notice then simply shows again next time
+          await update({ safetyAccepted: true }).catch((e) => console.warn('settings save failed', e));
           router.back();
         }}
       />

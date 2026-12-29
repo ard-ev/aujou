@@ -19,7 +19,7 @@ import { ensurePermission, monthlyDates } from '@/notifications/schedule';
 import { formatClock, uses24h } from '@/lib/clock';
 import { dayKey } from '@/lib/date';
 import { tap } from '@/lib/haptics';
-import { hasJournalCode, relockJournal, type LockMethod } from '@/lib/lock';
+import { confirmOwner, hasJournalCode, relockJournal, type LockMethod } from '@/lib/lock';
 import { colors } from '@/theme/tokens';
 
 export default function You() {
@@ -33,13 +33,18 @@ export default function You() {
   const setLock = async (on: boolean) => {
     if (on && method === 'code' && !(await hasJournalCode()))
       return setCodeSheet({ then: { journalLock: true, lockMethod: 'code' } });
+    if (!on && !(await confirmOwner(t('journal.unlock')))) return;
     relockJournal();
     update({ journalLock: on });
   };
   const setMethod = async (m: LockMethod) => {
+    if (m === method || !(await confirmOwner(t('journal.unlock')))) return;
     if (m === 'code' && !(await hasJournalCode())) return setCodeSheet({ then: { lockMethod: 'code' } });
     relockJournal();
     update({ lockMethod: m });
+  };
+  const changeCode = async () => {
+    if (await confirmOwner(t('journal.unlock'))) setCodeSheet({ then: {} });
   };
   const n = prefs.notifications;
 
@@ -250,7 +255,7 @@ export default function You() {
               />
             )}
             {method === 'code' && (
-              <Pressable accessibilityRole="button" onPress={() => setCodeSheet({ then: {} })} style={styles.codeBtn}>
+              <Pressable accessibilityRole="button" onPress={changeCode} style={styles.codeBtn}>
                 <T v="label">{t('settings.changeCode')}</T>
               </Pressable>
             )}

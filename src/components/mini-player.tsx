@@ -27,7 +27,8 @@ export function MiniPlayer() {
             {t(`programs.${p.program.id}.name`)}
           </T>
           <T v="small" style={{ fontSize: 12 }}>
-            {num1(p.beat, i18n.language)} Hz · {formatClock(remaining)}
+            {p.program.noBeat ? '' : `${num1(p.beat, i18n.language)} Hz · `}
+            {formatClock(remaining)}
           </T>
         </View>
         <IconButton size={40} onPress={p.togglePause} accessibilityLabel={p.playing ? t('player.pause') : t('player.play')}>

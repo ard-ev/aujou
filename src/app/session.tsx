@@ -78,24 +78,32 @@ function Session() {
       ? 0.56
       : layout.height < 800
         ? 0.68
-        : layout.height < 960
-          ? 0.78
-          : 1;
+        : layout.height < 900
+          ? 0.74
+          : layout.height < 960
+            ? 0.78
+            : 1;
 
   if (!p.program) {
+    if (p.finishedSeconds != null)
+      return (
+        <Done seconds={p.finishedSeconds} tint={p.finishedColor ?? colors.violet} onClose={() => router.back()} />
+      );
+    // the sound is being set up (or could not start): only the way back
     return (
-      <Done
-        seconds={p.finishedSeconds}
-        tint={p.finishedColor ?? colors.violet}
-        onClose={() => {
-          p.clearFinished();
-          router.back();
-        }}
-      />
+      <View style={[styles.root, { paddingHorizontal: 20, paddingTop: top + 8 }]}>
+        <IconButton accessibilityLabel={t('common.back')} onPress={() => router.back()}>
+          <IconBack />
+        </IconButton>
+      </View>
     );
   }
 
   const band = bandFor(p.beat);
+  // a mix without brainwaves: show what is really playing instead of a silent beat
+  const noBeat = !!p.program.noBeat;
+  const tones = p.solfeggio.length ? `${p.solfeggio.join(' + ')} Hz` : null;
+  const backgroundName = t(`backgrounds.${p.background}`);
   const remaining = p.total > 0 ? p.total - p.elapsed : null;
   const left = p.program.carrier - p.beat / 2;
   const right = p.program.carrier + p.beat / 2;
@@ -157,8 +165,8 @@ function Session() {
             <View style={orbScale < 1 ? { height: 296 * orbScale, justifyContent: 'center' } : undefined}>
               <View style={orbScale < 1 ? { transform: [{ scale: orbScale }] } : undefined}>
                 <PulsingOrb
-                  beat={p.beat}
-                  band={t(`bands.${band}.name`)}
+                  value={noBeat ? (tones ? `${p.solfeggio[0]}` : null) : hz(p.beat, i18n.language)}
+                  label={noBeat ? (tones ? 'Solfeggio' : backgroundName) : t(`bands.${band}.name`)}
                   playing={p.playing}
                   tint={p.program.color}
                   breathing={breathing}
@@ -171,10 +179,17 @@ function Session() {
                 {t(`programs.${p.program.id}.name`)}
               </T>
               <T v="small" style={{ marginTop: 6, textAlign: 'center' }}>
-                {p.mode === 'binaural'
-                  ? `${t('player.left')} ${hz(left, i18n.language)} Hz · ${t('player.right')} ${hz(right, i18n.language)} Hz`
-                  : `${p.program.carrier} Hz · ${hz(p.beat, i18n.language)} Hz ${t('player.isochronic').toLowerCase()}`}
-                {p.solfeggio.length ? ` · ${p.solfeggio.join(' + ')} Hz` : ''}
+                {[
+                  noBeat
+                    ? null
+                    : p.mode === 'binaural'
+                      ? `${t('player.left')} ${hz(left, i18n.language)} Hz · ${t('player.right')} ${hz(right, i18n.language)} Hz`
+                      : `${p.program.carrier} Hz · ${hz(p.beat, i18n.language)} Hz ${t('player.isochronic').toLowerCase()}`,
+                  tones,
+                  noBeat && p.background !== 'none' ? backgroundName : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
               </T>
             </View>
           </View>
@@ -185,32 +200,39 @@ function Session() {
               <T v="small">{remaining != null ? formatClock(remaining) : t('common.endless')}</T>
             </Row>
 
-            <View style={{ marginTop: 14, gap: 8 }}>
-              <Segmented<ModeChoice>
-                value={p.modeChoice}
-                onChange={p.setModeChoice}
-                options={[
-                  { value: 'auto', label: t('player.auto') },
-                  { value: 'binaural', label: t('player.binaural') },
-                  { value: 'isochronic', label: t('player.isochronic') },
-                ]}
-              />
-              <Row gap={6} style={{ justifyContent: 'center' }}>
-                {p.headphones ? <IconHeadphones /> : <IconSpeaker />}
-                <T v="small" style={{ fontSize: 12 }}>
-                  {p.headphones ? t('player.headphones') : t('player.speaker')} ·{' '}
-                  {p.mode === 'binaural' ? t('player.binauralHint') : t('player.isochronicHint')}
-                </T>
-              </Row>
-            </View>
+            {!noBeat && (
+              <View style={{ marginTop: 14, gap: 8 }}>
+                <Segmented<ModeChoice>
+                  value={p.modeChoice}
+                  onChange={p.setModeChoice}
+                  options={[
+                    { value: 'auto', label: t('player.auto') },
+                    { value: 'binaural', label: t('player.binaural') },
+                    { value: 'isochronic', label: t('player.isochronic') },
+                  ]}
+                />
+                <Row gap={6} style={{ justifyContent: 'center' }}>
+                  {p.headphones ? <IconHeadphones /> : <IconSpeaker />}
+                  <T v="small" style={{ fontSize: 12 }}>
+                    {/* the hint already names the device it fits, so only name the output when it is the other one */}
+                    {p.headphones === (p.mode === 'binaural')
+                      ? ''
+                      : `${p.headphones ? t('player.headphones') : t('player.speaker')} · `}
+                    {p.mode === 'binaural' ? t('player.binauralHint') : t('player.isochronicHint')}
+                  </T>
+                </Row>
+              </View>
+            )}
 
             <Glass style={{ marginTop: 12, gap: 6, paddingVertical: 10 }}>
-              <MixSlider
-                label={t('player.beat')}
-                value={p.mix.beat}
-                color={colors.violet}
-                onChange={(v) => p.setMix({ ...p.mix, beat: v })}
-              />
+              {!noBeat && (
+                <MixSlider
+                  label={t('player.beat')}
+                  value={p.mix.beat}
+                  color={colors.violet}
+                  onChange={(v) => p.setMix({ ...p.mix, beat: v })}
+                />
+              )}
               <MixSlider
                 label={t('player.solfeggio')}
                 value={p.mix.solfeggio}
@@ -232,7 +254,7 @@ function Session() {
       <EdgeFade side="top" size={top + 10} strength={0.95} />
       {!twoPane && (
         <View pointerEvents="box-none" style={[styles.dock, { paddingBottom: Math.max(insets.bottom, 16) + 12 }]}>
-          <EdgeFade side="bottom" size={controlsSpace + 36} strength={1} />
+          <EdgeFade side="bottom" size={controlsSpace + 8} strength={1} />
           <View style={{ width: '100%', maxWidth: 560, alignSelf: 'center', zIndex: 6 }}>{controls}</View>
         </View>
       )}
@@ -298,24 +320,31 @@ function Progress({ elapsed, total, color }: { elapsed: number; total: number; c
 }
 
 function PulsingOrb({
-  beat,
-  band,
+  value,
+  label,
   playing,
   tint,
   breathing,
   haptics,
 }: {
-  beat: number;
-  band: string;
+  /** the big number in Hz; null = only the label */
+  value: string | null;
+  label: string;
   playing: boolean;
   tint: string;
   breathing: boolean;
   haptics: boolean;
 }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const reduce = useReducedMotion();
   const scale = useSharedValue(1);
   const [phase, setPhase] = useState(0);
+  // the breathing guide always starts with breathing in
+  const [wasBreathing, setWasBreathing] = useState(breathing);
+  if (wasBreathing !== breathing) {
+    setWasBreathing(breathing);
+    setPhase(0);
+  }
 
   useEffect(() => {
     if (reduce || !playing) {
@@ -365,15 +394,17 @@ function PulsingOrb({
       </Parallax>
       <View style={{ position: 'absolute', alignItems: 'center' }}>
         {breathing && playing ? (
-          <T style={{ fontFamily: fonts.bold, fontSize: 26, color: colors.ink }}>{t(`player.${BREATH[phase].key}`)}</T>
+          <T style={[styles.orbText, { fontFamily: fonts.bold, fontSize: 26 }]}>{t(`player.${BREATH[phase].key}`)}</T>
         ) : (
           <>
-            <T style={{ fontFamily: fonts.bold, fontSize: 48, lineHeight: 52, letterSpacing: -1 }}>
-              {hz(beat, i18n.language)}
-              <T style={{ fontFamily: fonts.medium, fontSize: 20 }}> Hz</T>
-            </T>
-            <T v="eyebrow" style={{ color: '#EDE9FE', letterSpacing: 2 }}>
-              {band}
+            {value != null && (
+              <T style={[styles.orbText, { fontFamily: fonts.bold, fontSize: 48, lineHeight: 52, letterSpacing: -1 }]}>
+                {value}
+                <T style={{ fontFamily: fonts.medium, fontSize: 20 }}> Hz</T>
+              </T>
+            )}
+            <T v="eyebrow" style={[styles.orbText, { letterSpacing: 2 }]}>
+              {label}
             </T>
           </>
         )}
@@ -452,6 +483,13 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.55,
     shadowRadius: 40,
     shadowOffset: { width: 0, height: 0 },
+  },
+  // light text with a dark halo: readable on the bright and the dark side of every orb colour
+  orbText: {
+    color: colors.text,
+    textShadowColor: 'rgba(7,7,12,0.75)',
+    textShadowRadius: 10,
+    textShadowOffset: { width: 0, height: 1 },
   },
   bars: { marginTop: 18, height: 36, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4 },
   mainBtn: {

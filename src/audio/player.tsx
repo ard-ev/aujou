@@ -15,6 +15,8 @@ export type ModeChoice = 'auto' | BeatMode;
 type PlayerState = {
   program: Program | null;
   playing: boolean;
+  /** a session was requested and its audio is being set up */
+  starting: boolean;
   elapsed: number;
   /** Seconds; 0 = endless. */
   total: number;
@@ -56,6 +58,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const [s, setS] = useState<PlayerState>({
     program: null,
     playing: false,
+    starting: false,
     elapsed: 0,
     total: 0,
     beat: 6,
@@ -108,24 +111,29 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     });
   }, [engine, resolveMode]);
 
+  // counts sessions, so work that is still running for an older one never touches a newer one
+  const session = useRef(0);
   const finishing = useRef(false);
+  /** paused by the system, not by the user */
+  const interrupted = useRef(false);
   const finish = useCallback(
     async (completed: boolean) => {
       const cur = stateRef.current;
       // stop can arrive twice during the fade-out (button + lock-screen control): end the session only once
       if (!cur.program || finishing.current) return;
       finishing.current = true;
+      const id = session.current;
       const program = cur.program;
+      const startedAt = clock.current.startedAt;
       const seconds = elapsedNow(clock.current, cur.playing);
       if (completed) engine.gong();
       await engine.stop(completed ? 6 : 3);
-      if (isNative) PlaybackNotificationManager.hide().catch(() => {});
-      await addSession({
-        program_id: cur.program.id,
-        seconds,
-        mode: cur.mode,
-        startedAt: clock.current.startedAt,
-      }).catch((e) => console.warn('session save failed', e));
+      if (isNative && id === session.current) PlaybackNotificationManager.hide().catch(() => {});
+      await addSession({ program_id: program.id, seconds, mode: cur.mode, startedAt }).catch((e) =>
+        console.warn('session save failed', e),
+      );
+      // another program was started during the fade-out: leave it alone
+      if (id !== session.current) return;
       setS((p) => ({
         ...p,
         finishedColor: program.color,
@@ -160,7 +168,20 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
   const start = useCallback(
     async (program: Program, minutes?: number) => {
+      const id = ++session.current;
+      // switching programs ends the running session: keep its minutes
+      const prev = stateRef.current;
+      if (prev.program && !finishing.current) {
+        addSession({
+          program_id: prev.program.id,
+          seconds: elapsedNow(clock.current, prev.playing),
+          mode: prev.mode,
+          startedAt: clock.current.startedAt,
+        }).catch((e) => console.warn('session save failed', e));
+      }
       finishing.current = false;
+      interrupted.current = false;
+      setS((p) => ({ ...p, program: null, playing: false, starting: true, elapsed: 0, finishedSeconds: null }));
       const headphones = isNative ? await headphonesConnected() : true;
       // every new session starts from the Settings choice; the switch in the player overrides it for that session
       const choice = defaultChoice;
@@ -171,22 +192,32 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         AudioManager.setSystemOptions({ ios: { category: 'playback', mode: 'default', options: [] } });
         await AudioManager.setAudioSessionActivity(true).catch(() => {});
       }
-      await engine.start({
-        carrier: program.carrier,
-        beat: program.beat,
-        mode,
-        solfeggio: solfeggioAt(program, 0),
-        background: program.background,
-        mix,
-        bowl: program.bowl,
-        noBeat: program.noBeat,
-      });
+      if (id !== session.current) return;
+      try {
+        await engine.start({
+          carrier: program.carrier,
+          beat: program.beat,
+          mode,
+          solfeggio: solfeggioAt(program, 0),
+          background: program.background,
+          mix,
+          bowl: program.bowl,
+          noBeat: program.noBeat,
+        });
+      } catch (e) {
+        console.warn('session start failed', e);
+        await engine.stop(0).catch(() => {});
+        if (id === session.current) setS((p) => ({ ...p, starting: false }));
+        return;
+      }
+      if (id !== session.current) return;
       clock.current = { startedAt: new Date(), accumulated: 0, resumedAt: Date.now() };
       setS((p) => ({
         ...p,
         program,
         modeChoice: choice,
         playing: true,
+        starting: false,
         elapsed: 0,
         total,
         beat: program.beat,
@@ -217,6 +248,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       clock.current.accumulated += (Date.now() - clock.current.resumedAt) / 1000;
       await engine.pause();
     } else {
+      // after a call or another app's sound iOS has switched our audio session off
+      if (isNative) await AudioManager.setAudioSessionActivity(true).catch(() => {});
       clock.current.resumedAt = Date.now();
       await engine.resume();
     }
@@ -228,6 +261,27 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       }).catch(() => {});
     }
   }, [engine]);
+
+  // A call, an alarm or another app takes the sound (iOS): pause, so no silent minutes are counted,
+  // and carry on when iOS says so.
+  useEffect(() => {
+    if (Platform.OS !== 'ios') return;
+    AudioManager.observeAudioInterruptions(true);
+    const sub = AudioManager.addSystemEventListener('interruption', (e) => {
+      const { program, playing } = stateRef.current;
+      if (e.type === 'began') {
+        if (program && playing && !finishing.current) {
+          interrupted.current = true;
+          togglePause();
+        }
+      } else {
+        const resume = interrupted.current && e.shouldResume && program && !playing;
+        interrupted.current = false;
+        if (resume) togglePause();
+      }
+    });
+    return () => sub?.remove();
+  }, [togglePause]);
 
   // Lock-screen / notification controls.
   useEffect(() => {

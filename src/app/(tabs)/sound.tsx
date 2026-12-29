@@ -121,7 +121,7 @@ export default function Sound() {
                     <T v="label" style={{ fontSize: 16 }}>
                       {t(`programs.${p.id}.name`)}
                     </T>
-                    <T v="small" numberOfLines={1}>
+                    <T v="small" numberOfLines={3}>
                       {t(`programs.${p.id}.desc`)}
                     </T>
                   </View>

@@ -1,5 +1,5 @@
 import { dayKey } from '@/lib/date';
-import { cleanText, likeEscape, MAX_JOURNAL, MAX_NAME, MAX_NOTE } from '@/lib/sanitize';
+import { cleanText, MAX_JOURNAL, MAX_NAME, MAX_NOTE } from '@/lib/sanitize';
 import { getDb } from './database';
 
 // ---- change notifications ---------------------------------------------------
@@ -86,13 +86,10 @@ export async function getJournal(id: number) {
 
 export async function listJournal(search = ''): Promise<JournalEntry[]> {
   const db = await getDb();
-  if (search.trim()) {
-    return db.getAllAsync<JournalEntry>(
-      "SELECT * FROM journal WHERE body LIKE ? ESCAPE '\\' ORDER BY created_at DESC",
-      `%${likeEscape(cleanText(search.trim(), MAX_NAME * 2))}%`,
-    );
-  }
-  return db.getAllAsync<JournalEntry>('SELECT * FROM journal ORDER BY created_at DESC');
+  const all = await db.getAllAsync<JournalEntry>('SELECT * FROM journal ORDER BY created_at DESC');
+  // filtered here, not with LIKE: SQLite ignores upper/lower case only for A–Z, so "öl" would not find "Öl"
+  const q = cleanText(search.trim(), MAX_NAME * 2).toLowerCase();
+  return q ? all.filter((e) => e.body.toLowerCase().includes(q)) : all;
 }
 
 // ---- check-ins -------------------------------------------------------------

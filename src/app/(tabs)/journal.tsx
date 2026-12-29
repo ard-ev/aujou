@@ -1,7 +1,7 @@
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Platform, StyleSheet, TextInput, View } from 'react-native';
+import { AppState, Platform, StyleSheet, TextInput, View } from 'react-native';
 import { Pressable } from '@/components/pressable';
 import Animated, {
   FadeIn,
@@ -103,6 +103,21 @@ export default function Journal() {
     }, [prefs.journalLock, tryUnlock]),
   );
 
+  // back from the background after the unlock ran out: hide the journal again. Only after a real 'background',
+  // because the Face ID prompt itself makes the app inactive for a moment.
+  useEffect(() => {
+    if (!prefs.journalLock) return;
+    let left = false;
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'background') left = true;
+      else if (state === 'active' && left) {
+        left = false;
+        if (!isJournalUnlocked()) setUnlocked(false);
+      }
+    });
+    return () => sub.remove();
+  }, [prefs.journalLock]);
+
   if (!unlocked) {
     return (
       <Screen glow="pink">
@@ -156,7 +171,7 @@ export default function Journal() {
 
         {entries.length === 0 ? (
           <T v="body" style={{ marginTop: 24, color: colors.textSoft }}>
-            {t('journal.empty')}
+            {q ? t('journal.noResults') : t('journal.empty')}
           </T>
         ) : (
           <Grid columns={Math.min(columns, 2)} style={{ marginTop: 16 }}>

@@ -10,8 +10,3 @@ const CONTROL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u202A-\u20
 export function cleanText(s: string, max: number): string {
   return s.replace(CONTROL, '').slice(0, max);
 }
-
-/** Escape LIKE wildcards so a search for "50%" matches literally (used with ESCAPE '\'). */
-export function likeEscape(s: string): string {
-  return s.replace(/[\\%_]/g, (c) => `\\${c}`);
-}

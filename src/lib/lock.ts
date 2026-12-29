@@ -23,6 +23,15 @@ export async function unlockJournal(prompt: string): Promise<boolean> {
   return res.success;
 }
 
+/**
+ * Asks the phone's owner (Face ID, Touch ID or device passcode) before the lock is switched off or its code changed,
+ * even while the journal is unlocked. This also helps out someone who forgot the 4-digit code.
+ */
+export async function confirmOwner(prompt: string): Promise<boolean> {
+  relockJournal();
+  return unlockJournal(prompt);
+}
+
 export function isJournalUnlocked() {
   return Date.now() < unlockedUntil;
 }
