@@ -23,7 +23,7 @@ const de: Strings = {
     focus: 'Fokus',
     focusSub: 'zum Lernen',
     sleep: 'Schlaf',
-    sleepSub: 'mit braunem Rauschen',
+    sleepSub: 'mit Rauschen',
     prompt: 'Gedankenanstoß',
     write: 'Journal-Eintrag schreiben',
     streak: '{{count}} Tage in Folge',
